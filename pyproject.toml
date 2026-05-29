@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "miniforge-asgi"
+version = "1.0.0"
+description = "A tiny educational ASGI framework inspired by FastAPI"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Aj Fontana" }]
+dependencies = []
+
+[project.scripts]
+miniforge = "miniforge.cli:main"
+
+[project.optional-dependencies]
+dev = ["uvicorn>=0.20", "pytest>=7", "pytest-asyncio>=0.23"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["miniforge*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
