@@ -400,7 +400,7 @@ class App:
         return document
 
     def docs(self) -> dict[str, Any]:
-        """Backward-compatible alias for earlier phases."""
+        """Return the generated OpenAPI document."""
         return self.openapi()
 
     def _openapi_operation(self, route: Route) -> dict[str, Any]:

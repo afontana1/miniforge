@@ -6,7 +6,7 @@ from uuid import UUID
 
 from miniforge import App, Depends, Request
 
-app = App(debug=True, title="MiniForge Phase 9-12", version="0.5.0")
+app = App(debug=True, title="MiniForge Routing Demo", version="0.5.0")
 
 
 @app.on_startup

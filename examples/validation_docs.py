@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 from miniforge import App, Body
 
-app = App(title="MiniForge Phase 8")
+app = App(title="MiniForge Validation Demo")
 
 
 @dataclass

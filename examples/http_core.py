@@ -13,7 +13,7 @@ async def add_powered_by_header(request: Request, call_next):
 
 @app.get("/")
 def home():
-    return {"message": "phase 4-5 works"}
+    return {"message": "miniforge works"}
 
 
 @app.get("/hello/{name}")

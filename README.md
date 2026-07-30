@@ -1,77 +1,180 @@
 # Miniforge ASGI
 
-A tiny educational ASGI web framework inspired by FastAPI/Starlette.
+A tiny educational ASGI web framework inspired by FastAPI and Starlette.
 
-This package now includes Phases 1–17:
+Miniforge focuses on the core pieces that make Python web frameworks work:
 
-- Phase 1: ASGI application core
-- Phase 2: routing and decorator registration
-- Phase 3: request/response layer
-- Phase 4: endpoint execution, return-value conversion, path/query injection
-- Phase 5: function-style middleware
-- Phase 6: structured error handling and debug responses
-- Phase 7: lightweight dependency injection with `Depends`
-- Phase 8: body validation and OpenAPI-lite docs JSON
-- Phase 9: typed route converters and route priority
-- Phase 10: ASGI lifespan startup/shutdown hooks
-- Phase 11: `yield` dependencies with request cleanup
-- Phase 12: JSON serialization for common Python objects
-- Phase 13: WebSocket routes and a small `WebSocket` helper
-- Phase 14: fuller OpenAPI generation
-- Phase 15: Swagger UI/ReDoc documentation endpoints
-- Phase 16: in-process HTTP/WebSocket test client
-- Phase 17: background tasks
+- ASGI application entrypoints
+- routing and decorator registration
+- request and response objects
+- middleware chains
+- exception handling
+- dependency injection
+- body validation
+- OpenAPI documentation
+- WebSockets
+- lifespan startup and shutdown hooks
+- background tasks
+- static files and templates
+- in-process HTTP and WebSocket testing
+- small security and project scaffolding helpers
 
-
-
-# How the Web Stack Works (Conceptual Guide)
+# How the Web Stack Works
 
 One of the goals of Miniforge is to help you understand *why* frameworks like FastAPI work, not just how to use them.
 
-## The request lifecycle
+## The Request Lifecycle
 
 When a browser calls:
 
 ```http
 GET /users/123 HTTP/1.1
 Host: example.com
+Authorization: Bearer eyJ...
 ```
 
-the following happens:
+the request usually passes through several systems before your Python endpoint runs. A realistic production path often looks like this:
 
 ```text
-Browser
-    ↓
-Creates HTTP request
-    ↓
-TCP/IP networking stack
-    ↓
-Internet
-    ↓
-Server machine
-    ↓
-Operating System
-    ↓
-Socket bound to port 8000
-    ↓
-Uvicorn (ASGI server)
-    ↓
-Miniforge/FastAPI application
-    ↓
+Browser or mobile client
+    |
+    v
+DNS
+    |
+    v
+CDN / edge network
+    |
+    v
+Public load balancer
+    |
+    v
+Reverse proxy / ingress
+    |
+    v
+API gateway
+    |
+    v
+Authentication service
+    |
+    v
+ASGI server workers
+    |
+    v
+Miniforge application
+    |
+    v
+Middleware
+    |
+    v
 Router
-    ↓
+    |
+    v
+Dependency injection and validation
+    |
+    v
 Endpoint handler
-    ↓
-Response
-    ↓
-Uvicorn
-    ↓
-Browser
+    |
+    v
+Database, cache, queues, and internal services
 ```
 
-The browser creates an HTTP request, which is serialized into bytes and transmitted over TCP. The operating system receives those bytes and delivers them to whichever process owns the destination port.
+The response travels back through the same outer layers. Some layers may add headers, cache content, compress the body, write logs, or convert internal errors into standardized responses.
 
-## Ports, sockets, and servers
+## Request Flow Diagrams
+
+### Public HTTP Request
+
+```text
+[Client]
+   |
+   | HTTPS request
+   v
+[DNS] -> resolves example.com
+   |
+   v
+[CDN / Edge]
+   |  cached static assets may return here
+   v
+[Load Balancer]
+   |  selects a healthy region, node, or backend pool
+   v
+[Reverse Proxy / Ingress]
+   |  terminates TLS, normalizes headers, forwards request
+   v
+[API Gateway]
+   |  rate limits, checks routing rules, enforces API policy
+   v
+[Auth Service]
+   |  validates token or session, attaches identity claims
+   v
+[Uvicorn Worker]
+   |  converts HTTP bytes into ASGI scope/receive/send
+   v
+[Miniforge App]
+   |  middleware -> router -> dependencies -> endpoint
+   v
+[Database / Cache / Queue]
+```
+
+### Authenticated API Request
+
+```text
+Client
+  |
+  | Authorization header or session cookie
+  v
+API Gateway
+  |
+  | token introspection / JWT validation
+  v
+Authentication Service
+  |
+  | user id, scopes, tenant, roles
+  v
+Reverse Proxy
+  |
+  | x-request-id, x-forwarded-for, timeout budget
+  v
+ASGI Server
+  |
+  | scope = {"type": "http", "method": "GET", "path": "/users/123", ...}
+  v
+Miniforge Middleware
+  |
+  | logging, error handling, application-specific auth checks
+  v
+Route Handler
+```
+
+### Service-to-Service Request
+
+```text
+Internal service
+  |
+  | mTLS / service token
+  v
+Internal load balancer
+  |
+  v
+Service mesh sidecar or reverse proxy
+  |
+  | retries, deadlines, tracing
+  v
+API gateway or internal ingress
+  |
+  v
+Uvicorn
+  |
+  v
+Miniforge endpoint
+  |
+  v
+Database, cache, event broker, or another service
+```
+
+Not every deployment has every box. A local development setup might only be `browser -> Uvicorn -> Miniforge`. A production setup usually adds the surrounding systems so traffic can be secured, balanced, observed, throttled, and routed consistently.
+
+## Ports, Sockets, and Servers
 
 When you run:
 
@@ -83,7 +186,7 @@ Uvicorn:
 
 1. Imports your `app` object.
 2. Opens a TCP socket.
-3. Binds that socket to port 8000.
+3. Binds that socket to port `8000`.
 4. Listens for incoming connections.
 
 Conceptually:
@@ -93,23 +196,19 @@ socket.bind(("0.0.0.0", 8000))
 socket.listen()
 ```
 
-The operating system now knows:
+The operating system now knows that traffic arriving on port `8000` belongs to that process.
 
-> "Any traffic arriving on port 8000 belongs to this process."
+## What Uvicorn Actually Does
 
-## What Uvicorn actually does
-
-A common misconception is that Uvicorn performs routing.
-
-It does not.
+A common misconception is that Uvicorn performs application routing. It does not.
 
 Uvicorn's job is:
 
-- Manage network sockets
-- Parse HTTP requests
-- Handle WebSocket connections
-- Translate network traffic into ASGI messages
-- Call your ASGI application
+- manage network sockets
+- parse HTTP requests
+- handle WebSocket connections
+- translate network traffic into ASGI messages
+- call your ASGI application
 
 Conceptually:
 
@@ -119,7 +218,7 @@ await app(scope, receive, send)
 
 FastAPI and Miniforge are responsible for routing.
 
-## What ASGI means
+## What ASGI Means
 
 ASGI stands for:
 
@@ -175,10 +274,10 @@ async def app(scope, receive, send):
 Major differences:
 
 | WSGI | ASGI |
-|--------|--------|
+| --- | --- |
 | Synchronous | Asynchronous |
 | HTTP only | HTTP + WebSockets + Lifespan |
-| One request per worker/thread | Massive concurrent I/O |
+| One request per worker/thread | Many concurrent I/O operations |
 | Older Flask/Django model | FastAPI/Starlette model |
 
 ASGI exists primarily to support:
@@ -198,34 +297,36 @@ Uvicorn is the server.
 
 Responsibilities:
 
-- Own the socket
-- Listen on ports
-- Parse HTTP
-- Invoke the ASGI application
+- own the socket
+- listen on ports
+- parse HTTP
+- invoke the ASGI application
 
-### FastAPI (or Miniforge)
+### FastAPI or Miniforge
 
 The framework/application.
 
 Responsibilities:
 
-- Routing
-- Middleware
-- Dependency injection
-- Validation
-- Request/response handling
+- routing
+- middleware
+- dependency injection
+- validation
+- request/response handling
 
 The relationship is:
 
 ```text
 Uvicorn
-    ↓ calls
+    |
+    v
 FastAPI / Miniforge
-    ↓ calls
+    |
+    v
 Your endpoint
 ```
 
-## How decorator routing works
+## How Decorator Routing Works
 
 When you write:
 
@@ -253,11 +354,9 @@ Route(
 )
 ```
 
-The route is then registered inside the application's router.
+The route is then registered inside the application's router. At request time the router searches for a matching route and executes the stored endpoint.
 
-At request time the router searches for a matching route and executes the stored endpoint.
-
-## Why Miniforge exists
+## Why Miniforge Exists
 
 Miniforge intentionally exposes many of the concepts hidden inside larger frameworks:
 
@@ -271,17 +370,16 @@ Miniforge intentionally exposes many of the concepts hidden inside larger framew
 
 The goal is educational clarity rather than feature parity with FastAPI.
 
-
-## Install locally
+## Install Locally
 
 ```bash
 python -m pip install -e ".[dev]"
 ```
 
-## Run HTTP examples
+## Run HTTP Examples
 
 ```bash
-uvicorn examples.phase17_background:app --reload
+uvicorn examples.background_tasks:app --reload
 ```
 
 Try:
@@ -293,10 +391,10 @@ curl 'http://127.0.0.1:8000/openapi.json'
 curl 'http://127.0.0.1:8000/docs'
 ```
 
-## Run WebSocket example
+## Run WebSocket Example
 
 ```bash
-uvicorn examples.phase13:app --reload
+uvicorn examples.websockets:app --reload
 ```
 
 Then connect a WebSocket client to:
@@ -312,20 +410,19 @@ from miniforge import App, WebSocket, WebSocketDisconnect
 
 app = App(debug=True)
 
-@app.websocket('/ws/echo/{room:str}')
+@app.websocket("/ws/echo/{room:str}")
 async def echo(websocket: WebSocket, room: str):
     await websocket.accept()
-    await websocket.send_json({'connected': True, 'room': room})
+    await websocket.send_json({"connected": True, "room": room})
     try:
         while True:
             text = await websocket.receive_text()
-            await websocket.send_json({'room': room, 'echo': text})
+            await websocket.send_json({"room": room, "echo": text})
     except WebSocketDisconnect:
         return
 ```
 
-
-## Background tasks
+## Background Tasks
 
 Inject `BackgroundTasks` into an endpoint and add work that should run after the response body has been sent:
 
@@ -337,10 +434,10 @@ app = App()
 async def send_email(to: str):
     ...
 
-@app.post('/signup')
+@app.post("/signup")
 async def signup(background_tasks: BackgroundTasks):
-    background_tasks.add_task(send_email, 'user@example.com')
-    return {'accepted': True}
+    background_tasks.add_task(send_email, "user@example.com")
+    return {"accepted": True}
 ```
 
 You can also attach a task directly to a response:
@@ -348,7 +445,7 @@ You can also attach a task directly to a response:
 ```python
 from miniforge import BackgroundTask, JSONResponse
 
-return JSONResponse({'ok': True}, background=BackgroundTask(cleanup, 'value'))
+return JSONResponse({"ok": True}, background=BackgroundTask(cleanup, "value"))
 ```
 
 Background tasks are best for lightweight post-response work. For heavy or reliable jobs, enqueue work into a separate worker system.
@@ -359,24 +456,24 @@ Supported helpers:
 
 ```python
 await websocket.accept()
-await websocket.close(code=1000, reason='')
+await websocket.close(code=1000, reason="")
 await websocket.receive_text()
 await websocket.receive_bytes()
 await websocket.receive_json()
-await websocket.send_text('hello')
-await websocket.send_bytes(b'hello')
-await websocket.send_json({'hello': 'world'})
+await websocket.send_text("hello")
+await websocket.send_bytes(b"hello")
+await websocket.send_json({"hello": "world"})
 ```
 
 WebSocket routes support the same path converters as HTTP routes:
 
 ```python
-@app.websocket('/rooms/{room_id:int}')
+@app.websocket("/rooms/{room_id:int}")
 async def room_socket(websocket: WebSocket, room_id: int):
     ...
 ```
 
-## Route converters
+## Route Converters
 
 Supported path converters:
 
@@ -391,19 +488,19 @@ Supported path converters:
 
 Static routes are prioritized over dynamic routes, so `/users/me` wins over `/users/{user_id:int}`.
 
-## Lifespan hooks
+## Lifespan Hooks
 
 ```python
 @app.on_startup
 async def open_resources():
-    app.state['db'] = 'connected'
+    app.state["db"] = "connected"
 
 @app.on_shutdown
 def close_resources():
     app.state.clear()
 ```
 
-## Yield dependencies
+## Yield Dependencies
 
 ```python
 def get_resource():
@@ -429,22 +526,9 @@ Cleanup runs after the endpoint result is converted into a response.
 - sets/tuples/lists
 - simple objects with `__dict__`
 
-## Run tests
+## OpenAPI and Interactive Docs
 
-```bash
-PYTHONPATH=. pytest
-```
-
-Current test suite: `33 passed`.
-
-## Current limitations
-
-This is still intentionally small. It does not yet implement static files, templates, or production-grade performance internals.
-
-
-## Phase 14-15: OpenAPI and interactive docs
-
-New docs endpoints:
+Docs endpoints:
 
 - `GET /openapi.json` - OpenAPI 3.1-style document
 - `GET /docs-json` - backwards-compatible alias
@@ -468,15 +552,14 @@ def create_item(item: ItemIn = Body()):
 Run the docs example:
 
 ```bash
-uvicorn examples.phase14_15:app --reload
+uvicorn examples.openapi_docs:app --reload
 ```
 
 Then open `/docs`, `/redoc`, or `/openapi.json`.
 
+## In-Process Testing
 
-## Phase 16: in-process testing
-
-Phase 16 adds a tiny ASGI test client so apps can be tested without running Uvicorn.
+Miniforge includes a tiny ASGI test client so apps can be tested without running Uvicorn.
 
 ```python
 from miniforge import App, TestClient
@@ -513,7 +596,7 @@ async def test_ws():
         assert await websocket.receive_text() == "hi"
 ```
 
-## Phase 18: Static files and templates
+## Static Files and Templates
 
 Mount a static directory as a nested ASGI app:
 
@@ -537,13 +620,13 @@ def home(name: str = "MiniForge"):
     return templates.response("hello.html", {"name": name})
 ```
 
-This template layer is intentionally small and educational; it is designed so a future phase can swap in a fuller backend such as Jinja-style rendering.
+This template layer is intentionally small and educational; it can be replaced by a fuller backend such as Jinja-style rendering.
 
-## Final phases: production polish and ecosystem
+## Production Polish and Ecosystem
 
-Phase 19 adds an internal route-match cache so repeated HTTP and WebSocket lookups avoid re-scanning the route table. This keeps the implementation simple while making the hot path closer to a real framework design.
+Miniforge includes an internal route-match cache so repeated HTTP and WebSocket lookups avoid re-scanning the route table. This keeps the implementation simple while making the hot path closer to a real framework design.
 
-Phase 20 adds a small ecosystem layer:
+The small ecosystem layer includes:
 
 - `miniforge new my_app` project scaffolding CLI
 - `require_basic_auth()` helper
@@ -574,3 +657,15 @@ miniforge new my_app
 cd my_app
 uvicorn main:app --reload
 ```
+
+## Run Tests
+
+```bash
+PYTHONPATH=. pytest
+```
+
+Current test suite: `33 passed`.
+
+## Current Limitations
+
+This is still intentionally small and is not a replacement for a production framework.
